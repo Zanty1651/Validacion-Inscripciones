@@ -6,13 +6,20 @@ import com.example.inscripciones.dto.ExisteEmailResponse;
 import com.example.inscripciones.dto.InscripcionDTO;
 import com.example.inscripciones.dto.InscripcionRequest;
 import com.example.inscripciones.dto.InscripcionResponse;
+import com.example.inscripciones.dto.ValidarPromoResponse;
 import com.example.inscripciones.model.Inscripcion;
+import com.example.inscripciones.agent.LlmClient;
+import com.example.inscripciones.service.DictamenService;
 import com.example.inscripciones.service.InscripcionService;
 import com.example.inscripciones.service.Normalizador;
+import com.example.inscripciones.service.PromocionService;
 import com.example.inscripciones.service.ValidadorLocal;
+import com.example.inscripciones.service.WorkerService;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,16 +37,30 @@ import org.springframework.web.bind.annotation.RestController;
 @CrossOrigin(origins = "${frontend.url}")
 public class InscripcionController {
 
+    private static final Logger log = LoggerFactory.getLogger(InscripcionController.class);
+
     private final InscripcionService inscripcionService;
+    private final PromocionService promocionService;
     private final Normalizador normalizador;
     private final ValidadorLocal validadorLocal;
+    private final LlmClient llmClient;
+    private final DictamenService dictamenService;
+    private final WorkerService workerService;
 
     public InscripcionController(InscripcionService inscripcionService,
+                                 PromocionService promocionService,
                                  Normalizador normalizador,
-                                 ValidadorLocal validadorLocal) {
+                                 ValidadorLocal validadorLocal,
+                                 LlmClient llmClient,
+                                 DictamenService dictamenService,
+                                 WorkerService workerService) {
         this.inscripcionService = inscripcionService;
+        this.promocionService = promocionService;
         this.normalizador = normalizador;
         this.validadorLocal = validadorLocal;
+        this.llmClient = llmClient;
+        this.dictamenService = dictamenService;
+        this.workerService = workerService;
     }
 
     /**
@@ -96,19 +117,85 @@ public class InscripcionController {
             return new InscripcionResponse(dictamen, null);
         }
 
-        // TODO: 3. Invocar agente (T17-T19)
-        // TODO: 4. Decisión final (T20)
-        // TODO: 5. Guardar si APROBADO (T21-T22)
-        // TODO: 6. Llamar Worker (T23)
+        // 3. Ejecutar herramientas directamente (email y promo) para obtener resultados
+        // Estas se usan tanto para el dictamen como para pasarle al agente
+        var respuestaEmail = inscripcionService.verificarEmailExiste(datos.getEmail());
+        ValidarPromoResponse respuestaPromo = null;
+        if (datos.getCodigoPromocional() != null) {
+            respuestaPromo = promocionService.validarCodigoPromo(datos.getCodigoPromocional());
+        }
 
-        // Placeholder temporal
-        DictamenDTO dictamen = new DictamenDTO(
-                "REVISION",
+        // 4. Invocar agente (solo para evaluar nombre_ambiguo)
+        LlmClient.AgentResult resultadoAgente = llmClient.ejecutar(datos);
+
+        // 5. Calcular dictamen final
+        DictamenDTO dictamen = dictamenService.calcularDictamen(
                 datos,
-                List.of("Agente no implementado aún"),
-                List.of()
+                erroresLocales,
+                respuestaEmail,
+                respuestaPromo,
+                resultadoAgente
         );
-        return new InscripcionResponse(dictamen, null);
+
+        // 6. Si APROBADO, guardar inscripción
+        InscripcionDTO inscripcionDTO = null;
+        if ("APROBADO".equals(dictamen.getEstado())) {
+            try {
+                int descuento = 0;
+                if (respuestaPromo != null && respuestaPromo.isValido()) {
+                    descuento = respuestaPromo.getDescuento();
+                }
+                BigDecimal montoFinal = dictamenService.calcularMontoFinal(datos.getMonto(), descuento);
+
+                Inscripcion inscripcion = new Inscripcion(
+                        datos.getNombre(),
+                        datos.getEmail(),
+                        datos.getCodigoPromocional(),
+                        descuento,
+                        datos.getMonto(),
+                        montoFinal
+                );
+                Inscripcion guardada = inscripcionService.guardar(inscripcion);
+                inscripcionDTO = toDTO(guardada);
+            } catch (Exception e) {
+                // Si falla por email duplicado (race condition), responder RECHAZADO
+                log.error("Error guardando inscripción: {}", e.getMessage());
+                if (e.getMessage() != null && e.getMessage().contains("Duplicate entry")) {
+                    DictamenDTO dictamenRechazado = new DictamenDTO(
+                            "RECHAZADO",
+                            datos,
+                            List.of(DictamenService.ERROR_EMAIL_EXISTE),
+                            dictamen.getHerramientasUsadas()
+                    );
+                    return new InscripcionResponse(dictamenRechazado, null);
+                }
+                // Otro error -> REVISION
+                DictamenDTO dictamenRevision = new DictamenDTO(
+                        "REVISION",
+                        datos,
+                        List.of(DictamenService.ERROR_HERRAMIENTAS),
+                        dictamen.getHerramientasUsadas()
+                );
+                return new InscripcionResponse(dictamenRevision, null);
+            }
+        }
+
+        // 7. Llamar Worker para notificar (async, no bloquear respuesta)
+        // Solo si email tiene formato válido (ya validado en validadorLocal)
+        if (datos.getEmail() != null) {
+            workerService.notificarAsync(
+                    datos.getEmail(),
+                    datos.getNombre(),
+                    dictamen.getEstado(),
+                    dictamen.getErrores(),
+                    "APROBADO".equals(dictamen.getEstado()) ?
+                            dictamenService.calcularMontoFinal(datos.getMonto(),
+                                    respuestaPromo != null && respuestaPromo.isValido() ? respuestaPromo.getDescuento() : 0)
+                            : datos.getMonto()
+            );
+        }
+
+        return new InscripcionResponse(dictamen, inscripcionDTO);
     }
 
     private InscripcionDTO toDTO(Inscripcion inscripcion) {
