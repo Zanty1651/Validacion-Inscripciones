@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schema.wrangler.dev/worker-1.0.json",
+  "name": "inscripciones-worker",
+  "main": "src/index.js",
+  "compatibility_date": "2024-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "SENDER_EMAIL": "noreply@tudominio.com"
+  }
+}
