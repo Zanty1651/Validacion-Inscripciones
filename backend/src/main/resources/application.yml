@@ -1,0 +1,36 @@
+# Configuración común para todos los perfiles
+spring:
+  application:
+    name: inscripciones
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.MySQLDialect
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+server:
+  port: ${PORT:8080}
+
+# Configuración del agente IA
+agent:
+  llm:
+    base-url: ${LLM_BASE_URL:https://api.groq.com/openai/v1}
+    api-key: ${LLM_API_KEY:}
+    model: ${LLM_MODEL:llama-3.3-70b-versatile}
+    temperature: 0
+    max-tokens: 300
+    timeout-seconds: 20
+
+# Worker Cloudflare
+worker:
+  url: ${WORKER_URL:}
+  api-key: ${WORKER_API_KEY:}
+
+# CORS
+frontend:
+  url: ${FRONTEND_URL:http://localhost:8787}
