@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Validador de Inscripciones</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Validador de Inscripciones</h1>
+      <p class="subtitle">Sistema de inscripción a talleres con validación por IA</p>
+    </header>
+
+    <main>
+      <section class="form-section">
+        <h2>Nueva Inscripción</h2>
+        <form id="inscripcionForm" novalidate>
+          <div class="form-group">
+            <label for="nombre">Nombre <span class="required">*</span></label>
+            <input type="text" id="nombre" name="nombre" placeholder="Ej: Juan Pérez" required>
+          </div>
+
+          <div class="form-group">
+            <label for="email">Email <span class="required">*</span></label>
+            <input type="email" id="email" name="email" placeholder="Ej: juan@mail.com" required>
+          </div>
+
+          <div class="form-group">
+            <label for="codigo_promocional">Código Promocional</label>
+            <input type="text" id="codigo_promocional" name="codigo_promocional" placeholder="Ej: DESC10 (opcional)">
+          </div>
+
+          <div class="form-group">
+            <label for="monto">Monto <span class="required">*</span></label>
+            <input type="number" id="monto" name="monto" placeholder="Ej: 50000" step="0.01" min="0.01" required>
+          </div>
+
+          <button type="submit" id="submitBtn" class="btn-primary">Validar y registrar</button>
+        </form>
+      </section>
+
+      <section class="result-section" id="resultSection" style="display: none;">
+        <h2>Resultado</h2>
+
+        <div class="estado-badge" id="estadoBadge"></div>
+
+        <div class="result-details">
+          <div class="detail-group">
+            <label>Estado</label>
+            <span id="estadoValue"></span>
+          </div>
+
+          <div class="detail-group">
+            <label>Herramientas usadas</label>
+            <span id="herramientasValue"></span>
+          </div>
+
+          <div class="detail-group errors" id="erroresGroup" style="display: none;">
+            <label>Errores</label>
+            <ul id="erroresList"></ul>
+          </div>
+
+          <div class="detail-group">
+            <label>Datos normalizados</label>
+            <pre id="datosNormalizados"></pre>
+          </div>
+
+          <div class="detail-group">
+            <label>Dictamen completo (JSON)</label>
+            <pre id="dictamenJson"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="table-section">
+        <h2>Inscripciones Aprobadas</h2>
+        <div class="table-container">
+          <table id="inscripcionesTable">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Nombre</th>
+                <th>Email</th>
+                <th>Código Promo</th>
+                <th>Descuento</th>
+                <th>Monto Original</th>
+                <th>Monto Final</th>
+                <th>Fecha</th>
+              </tr>
+            </thead>
+            <tbody id="inscripcionesBody">
+              <tr><td colspan="8" class="loading">Cargando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>SENA ADSO - Evaluación Spec-Driven Development</p>
+    </footer>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
