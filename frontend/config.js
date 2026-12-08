@@ -6,7 +6,7 @@
  */
 
 // URL base de la API del backend (sin barra final)
-window.API_BASE_URL = 'http://localhost:8080/api';
+window.API_BASE_URL = 'https://inscripciones-backend-y6rz.onrender.com/api';
 
 // Para producción, descomenta y cambia:
 // window.API_BASE_URL = 'https://tu-backend.onrender.com/api';
