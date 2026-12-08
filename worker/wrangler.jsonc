@@ -3,8 +3,10 @@
   "name": "inscripciones-worker",
   "main": "src/index.js",
   "compatibility_date": "2024-12-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "vars": {
-    "SENDER_EMAIL": "noreply@tudominio.com"
+    "SENDER_EMAIL": "santiloaiza2000@gmail.com"
   }
 }

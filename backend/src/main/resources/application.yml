@@ -9,9 +9,9 @@ spring:
     properties:
       hibernate:
         format_sql: true
-        dialect: org.hibernate.dialect.MySQLDialect
+        dialect: org.hibernate.dialect.PostgreSQLDialect
   datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
+    driver-class-name: org.postgresql.Driver
 
 server:
   port: ${PORT:8080}
@@ -28,12 +28,22 @@ management:
 # Configuración del agente IA
 agent:
   llm:
+    # Proveedor activo: groq | gemini | google | google-ai-studio
+    provider: ${LLM_PROVIDER:groq}
+
+    # --- Groq (OpenAI-compatible) ---
     base-url: ${LLM_BASE_URL:https://api.groq.com/openai/v1}
     api-key: ${LLM_API_KEY:}
     model: ${LLM_MODEL:llama-3.3-70b-versatile}
     temperature: 0
     max-tokens: 300
     timeout-seconds: 20
+
+    # --- Google AI Studio (Gemini) ---
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-1.5-flash}
+      timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:30}
 
 # Worker Cloudflare
 worker:

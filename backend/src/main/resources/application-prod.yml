@@ -1,9 +1,9 @@
-# Perfil producción: MySQL/TiDB Cloud con TLS
+# Perfil producción: PostgreSQL nativo de Render
+# Render inyecta DATABASE_URL automáticamente (formato: postgres://user:pass@host:port/db)
+# Spring Boot lo parsea y configura url/username/password automáticamente
 spring:
   datasource:
     url: ${DATABASE_URL}
-    username: ${DB_USER}
-    password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2

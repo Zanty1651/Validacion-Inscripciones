@@ -27,7 +27,7 @@ Sistema de inscripción a talleres donde un agente de IA valida cada inscripció
                         ▼                             ▼                             ▼
                ┌─────────────────┐           ┌─────────────────┐           ┌─────────────────┐
                │  Validación     │           │   Agente IA     │           │  Base de Datos  │
-               │  Local (Java)   │           │  (Groq + Tools) │           │  (MySQL/H2)     │
+               │  Local (Java)   │           │  (Groq + Tools) │           │  (PostgreSQL/H2)│
                └─────────────────┘           └────────┬────────┘           └─────────────────┘
                                                       │
                         ┌─────────────────────────────┘
@@ -44,12 +44,12 @@ Sistema de inscripción a talleres donde un agente de IA valida cada inscripció
 | Componente | Tecnología |
 |------------|------------|
 | Backend | Java 17, Spring Boot 3.2, Maven |
-| Base de Datos | MySQL (TiDB Cloud Starter en prod, H2 en local/tests) |
-| Agente IA | Groq (llama-3.3-70b-versatile), OpenAI-compatible API |
+| Base de Datos | **PostgreSQL (Render nativo en prod, H2 en local/tests)** |
+| Agente IA | **Groq** (llama-3.3-70b-versatile) **o** **Google AI Studio** (gemini-1.5-flash), tool calling |
 | Frontend | HTML5 + CSS3 + JavaScript plano (sin frameworks) |
 | Worker | Cloudflare Workers (JavaScript) + SendGrid API |
-| Despliegue | 100% CLI: `ticloud`/`ti`, `render`, `wrangler` |
-| Tests | JUnit 5, MockMvc, H2 MySQL mode, FakeLlmClient |
+| Despliegue | 100% CLI: `render`, `wrangler` (sin TiDB) |
+| Tests | JUnit 5, MockMvc, H2 PostgreSQL mode, FakeLlmClient |
 
 ## 📁 Estructura del Proyecto
 
@@ -142,10 +142,10 @@ Ver `DEPLOY.md` para comandos exactos de despliegue.
 
 | Req | Descripción | Cómo se cumple |
 |-----|-------------|----------------|
-| **R1** | Backend Spring Boot + MySQL + Frontend | `backend/` (Spring Boot 3, JPA, MySQL), `frontend/` (HTML/JS) |
-| **R2** | Despliegue 100% por CLI | `ticloud`/`ti` (BD), `render` (Backend Docker), `wrangler` (Worker+Frontend) |
+| **R1** | Backend Spring Boot + BD + Frontend | `backend/` (Spring Boot 3, JPA, PostgreSQL), `frontend/` (HTML/JS) |
+| **R2** | Despliegue 100% por CLI | `render` (Backend Docker + PostgreSQL nativo), `wrangler` (Worker+Frontend) |
 | **R3** | Worker Cloudflare + SendGrid | `worker/` con `wrangler deploy`, secretos CLI |
-| **R4** | Agente IA ≥2 herramientas, LLM gratuito | `agent/` con Groq, tools: `verificar_email_existente`, `validar_codigo_promo` |
+| **R4** | Agente IA ≥2 herramientas, LLM gratuito | `agent/` con Groq **o** Gemini, tools: `verificar_email_existente`, `validar_codigo_promo` |
 | **R5** | SDD obligatorio | `specs/spec.md`, `plan.md`, `tasks.md` + commits `T0X: descripción` |
 | **R6** | Funcionando en producción 09/12/2026 | `DEPLOY.md` con comandos, URLs documentadas |
 
@@ -169,12 +169,22 @@ Ver `.env.example` para template completo. Principales:
 
 ```bash
 # Backend (Render env vars)
-DATABASE_URL=jdbc:mysql://...
-DB_USER=...
-DB_PASSWORD=...
+# DATABASE_URL inyectado automáticamente por Render (--postgresql-link)
+
+# Proveedor LLM: groq | gemini
+LLM_PROVIDER=groq
+
+# --- Groq (OpenAI-compatible) ---
 LLM_BASE_URL=https://api.groq.com/openai/v1
 LLM_API_KEY=gsk_...
 LLM_MODEL=llama-3.3-70b-versatile
+
+# --- Google AI Studio (Gemini) ---
+# GEMINI_API_KEY=...
+# GEMINI_MODEL=gemini-1.5-flash
+# GEMINI_TIMEOUT_SECONDS=30
+
+# Comunes
 WORKER_URL=https://.../notificar
 WORKER_API_KEY=...
 FRONTEND_URL=https://...
@@ -190,21 +200,33 @@ SENDER_EMAIL=noreply@tudominio.com
 ## 📦 Despliegue Rápido (Resumen)
 
 ```bash
-# 1. TiDB Cloud
-ticloud auth login && ticloud cluster create --name inscripciones-db --tier starter
+# 1. Backend (Render) - crea BD PostgreSQL y servicio web en un paso
+render login && render services create --type web --name inscripciones-backend \
+  --repo <TU_USUARIO_GITHUB>/inscripciones --branch main \
+  --dockerfile-path backend/Dockerfile --plan free --region oregon \
+  --auto-deploy true --postgresql-link inscripciones-db
 
-# 2. Backend (Render)
-render login && render services create --type web --dockerfile-path backend/Dockerfile ...
-render env set ... (todas las vars)
+# Configurar variables en Render (DATABASE_URL se inyecta solo)
+# --- OPCIÓN A: Groq ---
+render env set LLM_PROVIDER="groq" --service inscripciones-backend
+render env set LLM_API_KEY="gsk_..." --service inscripciones-backend
+# --- OPCIÓN B: Google AI Studio (Gemini) ---
+# render env set LLM_PROVIDER="gemini" --service inscripciones-backend
+# render env set GEMINI_API_KEY="..." --service inscripciones-backend
+
+render env set WORKER_API_KEY="<openssl rand -hex 32>" --service inscripciones-backend
+# ... WORKER_URL y FRONTEND_URL se ponen después
+
 render deploys create --service inscripciones-backend --wait
 
-# 3. Worker
+# 2. Worker (Cloudflare)
 cd worker && wrangler secret put SENDGRID_API_KEY && wrangler secret put WORKER_API_KEY && wrangler deploy
+# Anotar WORKER_URL real → actualizar en Render + redeploy
 
-# 4. Frontend
-cd frontend && wrangler deploy
-
-# 5. Actualizar CORS en backend con URL real del frontend y redesplegar
+# 3. Frontend (Cloudflare Pages)
+echo "window.API_BASE_URL = 'https://inscripciones-backend.onrender.com/api';" > ../frontend/config.js
+cd ../frontend && wrangler deploy
+# Anotar FRONTEND_URL real → actualizar en Render + redeploy final
 ```
 
 Ver `DEPLOY.md` para versión detallada con todos los comandos exactos.
