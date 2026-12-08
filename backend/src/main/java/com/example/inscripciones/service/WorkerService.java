@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -33,15 +34,15 @@ public class WorkerService {
     ) {
         this.workerUrl = workerUrl;
         this.workerApiKey = workerApiKey;
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(timeoutSeconds * 1000);
+        requestFactory.setReadTimeout(timeoutSeconds * 1000);
+
         this.restClient = RestClient.builder()
                 .baseUrl(workerUrl)
                 .defaultHeader("x-api-key", workerApiKey)
                 .defaultHeader("Content-Type", "application/json")
-                .requestFactory(request -> {
-                    request.setConnectTimeout(timeoutSeconds * 1000);
-                    request.setReadTimeout(timeoutSeconds * 1000);
-                    return request;
-                })
+                .requestFactory(requestFactory)
                 .build();
     }
 

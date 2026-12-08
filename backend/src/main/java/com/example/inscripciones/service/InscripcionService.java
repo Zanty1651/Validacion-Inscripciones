@@ -3,6 +3,7 @@ package com.example.inscripciones.service;
 import com.example.inscripciones.dto.ExisteEmailResponse;
 import com.example.inscripciones.model.Inscripcion;
 import com.example.inscripciones.repository.InscripcionRepository;
+import java.util.List;
 import org.springframework.stereotype.Service;
 
 /**
@@ -47,7 +48,7 @@ public class InscripcionService {
      *
      * @return lista de inscripciones
      */
-    public Iterable<Inscripcion> obtenerTodas() {
+    public List<Inscripcion> obtenerTodas() {
         return inscripcionRepository.findAll();
     }
 }

@@ -254,7 +254,7 @@ public class GroqClient implements LlmClient {
         return response.body();
     }
 
-    private String ejecutarHerramienta(String functionName, String argumentsJson, DatosNormalizados datos) {
+    private String ejecutarHerramienta(String functionName, String argumentsJson, DatosNormalizados datos) throws JsonProcessingException {
         return switch (functionName) {
             case "verificar_email_existente" -> {
                 JsonNode args = MAPPER.readTree(argumentsJson);
