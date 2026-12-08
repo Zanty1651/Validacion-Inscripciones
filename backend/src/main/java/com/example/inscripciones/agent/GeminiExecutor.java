@@ -6,6 +6,7 @@ import com.example.inscripciones.dto.ValidarPromoResponse;
 import com.example.inscripciones.agent.LlmClient.AgentResult;
 import com.example.inscripciones.service.InscripcionService;
 import com.example.inscripciones.service.PromocionService;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -105,12 +106,15 @@ public class GeminiExecutor implements LlmClient {
                 // Añadir respuesta al historial
                 List<Part> responseParts = new ArrayList<>();
                 for (JsonNode part : parts) {
-                    String text = part.path("text").asText("");
                     JsonNode functionCall = part.path("functionCall");
+                    JsonNode thoughtSignature = part.hasNonNull("thoughtSignature")
+                            ? part.get("thoughtSignature")
+                            : null;
                     if (!functionCall.isMissingNode()) {
-                        responseParts.add(new Part(text, functionCall));
-                    } else {
-                        responseParts.add(new Part(text));
+                        responseParts.add(new Part(null, functionCall, null, thoughtSignature));
+                    } else if (part.hasNonNull("text")) {
+                        String text = part.get("text").asText();
+                        responseParts.add(new Part(text, null, null, thoughtSignature));
                     }
                 }
                 contents.add(new Content("model", responseParts));
@@ -269,6 +273,9 @@ public class GeminiExecutor implements LlmClient {
                 if (part.functionResponse() != null) {
                     partNode.set("functionResponse", part.functionResponse());
                 }
+                if (part.thoughtSignature() != null) {
+                    partNode.set("thoughtSignature", part.thoughtSignature());
+                }
                 partsArray.add(partNode);
             }
             contentNode.set("parts", partsArray);
@@ -353,17 +360,23 @@ public class GeminiExecutor implements LlmClient {
     /**
      * Parte de un mensaje (texto, functionCall o functionResponse)
      */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private record Part(
             String text,
             JsonNode functionCall,
-            JsonNode functionResponse
+            JsonNode functionResponse,
+            JsonNode thoughtSignature
     ) {
         public Part(String text) {
-            this(text, null, null);
+            this(text, null, null, null);
         }
 
         public Part(String text, JsonNode functionCall) {
-            this(text, functionCall, null);
+            this(text, functionCall, null, null);
+        }
+
+        public Part(String text, JsonNode functionCall, JsonNode functionResponse) {
+            this(text, functionCall, functionResponse, null);
         }
     }
 
